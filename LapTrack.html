@@ -52,10 +52,10 @@ th:first-child,td:first-child{text-align:left}
 body.dash nav{display:none}body.dash.ctl nav{display:flex}
 body.dash main{padding:0;overflow:hidden}
 body.dash #drive{height:100%}body.dash #portrait{display:none}
-body.dash #dash{display:grid;grid-template-columns:8vw 1fr 8vw;gap:2vw;height:100%;padding:3vh 2vw;transition:background .3s}
+body.dash #dash{display:block;height:100%;padding:3vh 3vw;transition:background .3s}
 #dash.fast{background:#0c2417}#dash.slow{background:#2a1010}
 #dash .bar{width:auto;height:auto;border-radius:1.5vw}#dash .bar span{font-size:3.2vh;top:1vh}
-#dMid{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+#dMid{height:100%;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
 #dTop,#dBot{display:flex;justify-content:space-between;align-items:flex-end;gap:2vw}
 #dTop{align-items:flex-start}
 .dl{font-size:3.4vh;color:var(--mute);letter-spacing:.1em;text-transform:uppercase}
@@ -63,8 +63,9 @@ body.dash #dash{display:grid;grid-template-columns:8vw 1fr 8vw;gap:2vw;height:10
 #dDelta{font-size:40vh;font-weight:800;line-height:.95;text-align:center;letter-spacing:-.04em}
 #dTrack{height:4.5vh;background:#0f1318;border:1px solid var(--line);border-radius:3vh;position:relative;overflow:hidden}
 #dTrack i{position:absolute;top:0;bottom:0;width:0}#dTrack b{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff}
-#dRun{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);width:auto;padding:3.5vh 6vw;font-size:5vh;display:none;z-index:5;box-shadow:0 0 0 3px #fff,0 0 0 100vw rgba(0,0,0,.55)}
-body.dash.idle #dRun,body.dash.ctl #dRun{display:block}
+#dCtl{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);display:none;gap:3vw;z-index:5;padding:3vh 3vw;border-radius:14px;background:rgba(0,0,0,.75);box-shadow:0 0 0 100vw rgba(0,0,0,.45)}
+#dCtl .b{width:auto;white-space:nowrap;padding:3.5vh 4vw;font-size:5vh}
+body.dash.idle #dCtl,body.dash.ctl #dCtl{display:flex}
 </style>
 </head>
 <body>
@@ -72,7 +73,6 @@ body.dash.idle #dRun,body.dash.ctl #dRun{display:block}
 <!-- DRIVE -->
 <section id="drive" class="on">
  <div id="dash">
-  <div class="bar k"><span>BRK</span><i id="dK"></i></div>
   <div id="dMid">
     <div id="dTop">
       <div><div class="dl">Lap <span id="dLapN">–</span></div><div id="dTime" class="dv num">0:00.00</div></div>
@@ -83,11 +83,12 @@ body.dash.idle #dRun,body.dash.ctl #dRun{display:block}
     <div id="dTrack"><i id="dFill"></i><b></b></div>
     <div id="dBot">
       <div><div class="dl">Last</div><div id="dLast" class="dv num">–</div></div>
+      <div style="text-align:center"><div class="dl">Session</div><div id="dSess" class="dv num">0:00</div></div>
+      <div style="text-align:center"><div class="dl">Laps</div><div id="dLaps" class="dv num">0</div></div>
       <div style="text-align:right"><div class="dl">Best</div><div id="dBest" class="dv num v">–</div></div>
     </div>
   </div>
-  <div class="bar t"><span>THR</span><i id="dT"></i></div>
-  <button class="b pri" id="dRun">Start session</button>
+  <div id="dCtl"><button class="b pri" id="dRun">Start session</button><button class="b" id="dFs">Full screen</button></div>
  </div>
  <div id="portrait">
   <div id="status">GPS off</div>
@@ -112,7 +113,7 @@ body.dash.idle #dRun,body.dash.ctl #dRun{display:block}
     <button class="b" id="btnGate">Move start/finish here</button>
     <button class="b pri" id="btnRun">Start session</button>
   </div>
-  <button class="b" id="btnGps">Enable GPS</button>
+  <div class="row"><button class="b" id="btnGps">Enable GPS</button><button class="b" id="btnFs">Full screen</button></div>
  </div>
 </section>
 
@@ -328,7 +329,7 @@ const TRACKS=[
   {name:'Homestead-Miami Speedway',lat:25.4537672,lon:-80.4097492,dir:[-0.892,-0.452]},
   {name:'Miami International Autodrome',lat:25.9591007,lon:-80.237415,dir:[0.847,-0.532]}
 ];
-let autoOff=false;
+let autoOff=false,sessStart=null;
 function autoGate(f){
   if(eng.S.gate||autoOff||demo)return;
   for(const t of TRACKS){
@@ -373,7 +374,7 @@ function onFix(f){
   recent.push({t:f.t/1000,x:c.x,y:c.y,v:c.v,d:0});if(recent.length>7)recent.shift();
   if(recent.length>=3){
     const ch=Core.inputs(Core.channels(recent),liveCal,car()),s=ch[ch.length-1];
-    $('bT').style.height=$('dT').style.height=(s.thr*100)+'%';$('bK').style.height=$('dK').style.height=(s.brk*100)+'%';
+    $('bT').style.height=(s.thr*100)+'%';$('bK').style.height=(s.brk*100)+'%';
     $('gg').textContent=(s.al/Core.G).toFixed(1)+' / '+Math.abs(s.ay/Core.G).toFixed(1);
   }
   $('spd').textContent=$('dSpd').textContent=Math.round(c.v*MPH);
@@ -407,14 +408,14 @@ function newSession(isDemo){
   liveCal={k:1,bmax:9};liveDelta=null;viewId=sess.id;$('demoTag').innerHTML=isDemo?'<span class="demo">DEMO</span>':'';
 }
 function setRun(on){
-  eng.S.running=on;if(!on){eng.S.lapStart=null;eng.S.samples=[]}
+  eng.S.running=on;if(on)sessStart=now();if(!on){eng.S.lapStart=null;eng.S.samples=[]}
   for(const b of[$('btnRun'),$('dRun')]){b.textContent=on?'Stop session':'Start session';b.className='b '+(on?'stop':'pri')}document.body.classList.remove('ctl');lockScreen(on);status();
 }
 $('btnRun').onclick=()=>{
   if(eng.S.running){setRun(false);if(demo)stopDemo();if(eng.S.laps.length)persist();renderLaps();return}
   if(demo)stopDemo();
   startGPS();newSession(false);setRun(true);
-  try{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  goFull(true);
   toast(eng.S.gate?'Recording — timing starts when you cross the line':'Recording — start/finish sets itself once GPS finds the track',3500);renderLaps();
 };
 $('btnGate').onclick=()=>{
@@ -462,6 +463,8 @@ function tick(){
   $('dash').className=on&&Math.abs(liveDelta)>=.05?(fast?'fast':'slow'):'';
   if(on){const w=Math.min(Math.abs(liveDelta)/2,1)*50;f.style.width=w+'%';f.style.left=fast?(50-w)+'%':'50%';f.style.background=C(fast?'green':'red')}else f.style.width='0';
   document.body.classList.toggle('idle',!S.running);
+  $('dLaps').textContent=S.laps.length;
+  if(S.running&&sessStart!=null){const e=Math.max(0,Math.floor((now()-sessStart)/1000)),h=Math.floor(e/3600),m=Math.floor(e%3600/60),q=e%60;$('dSess').textContent=(h?h+':'+(m<10?'0':''):'')+m+':'+(q<10?'0':'')+q}
   requestAnimationFrame(tick);
 }
 
@@ -610,6 +613,12 @@ $('lapSel').onchange=renderAna;$('refSel').onchange=renderAna;
 const isDash=()=>window.innerWidth>window.innerHeight&&window.innerHeight<560&&$('drive').classList.contains('on');
 function layout(){document.body.classList.toggle('dash',isDash());if(!isDash())document.body.classList.remove('ctl')}
 $('dRun').onclick=e=>{e.stopPropagation();$('btnRun').onclick()};
+function goFull(on){try{const d=document,el=d.documentElement,is=d.fullscreenElement||d.webkitFullscreenElement;
+  if(on&&!is){const r=el.requestFullscreen||el.webkitRequestFullscreen;if(r){const p=r.call(el,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>toast('Full screen is not available in this browser'))}else toast('Full screen is not available in this browser')}
+  else if(!on&&is)(d.exitFullscreen||d.webkitExitFullscreen).call(d)}catch(e){}}
+const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+for(const id of['dFs','btnFs'])$(id).onclick=e=>{e.stopPropagation();goFull(!isFull())};
+for(const ev of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(ev,()=>{for(const id of['dFs','btnFs'])$(id).textContent=isFull()?'Exit full screen':'Full screen'});
 $('dash').onclick=()=>{const c=document.body.classList;c.toggle('ctl');clearTimeout(layout.h);if(c.contains('ctl'))layout.h=setTimeout(()=>c.remove('ctl'),5000)};
 /* ---------- tabs ---------- */
 function show(t){
