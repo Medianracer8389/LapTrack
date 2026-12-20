@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LapTrack">
+<meta name="theme-color" content="#0b0d10">
+<title>LapTrack — GPS lap timer</title>
+<style>
+:root{--bg:#0b0d10;--panel:#151a20;--line:#252c35;--text:#e8edf2;--mute:#8a96a3;--amber:#ffb020;--green:#2bd576;--red:#ff4d4d;--violet:#b388ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:-.02em}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 16px}
+section{display:none}section.on{display:block}
+nav{display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--mute);font:600 13px/1 inherit;padding:15px 0;letter-spacing:.06em;text-transform:uppercase}
+nav button.on{color:var(--amber);box-shadow:inset 0 2px 0 var(--amber)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.lbl{color:var(--mute);font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+button.b{appearance:none;border:1px solid var(--line);background:#1d242c;color:var(--text);font:600 15px/1 inherit;padding:14px 12px;border-radius:10px;width:100%}
+button.b.pri{background:var(--amber);border-color:var(--amber);color:#111}
+button.b.stop{background:var(--red);border-color:var(--red);color:#fff}
+button.b:active{opacity:.7}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+input,select{width:100%;background:#0f1318;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:11px;font:inherit;font-size:16px}
+canvas{display:block;width:100%}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--mute);font-weight:500;text-align:right;padding:5px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+td{text-align:right;padding:7px 4px;border-top:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.g{color:var(--green)}.r{color:var(--red)}.v{color:var(--violet)}.a{color:var(--amber)}.m{color:var(--mute)}
+.note{color:var(--mute);font-size:12.5px}
+/* drive */
+#lapT{font-size:19vw;line-height:1;font-weight:700;text-align:center;margin:2px 0}
+#delta{font-size:9vw;font-weight:700;text-align:center;min-height:1.1em}
+.big{font-size:8vw;font-weight:700;line-height:1.1}
+.stat{text-align:center}
+.pedals{display:flex;gap:10px;align-items:stretch}
+.bar{width:34px;height:120px;background:#0f1318;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;right:0;bottom:0;height:0;transition:height .15s linear}
+.bar.t i{background:var(--green)}.bar.k i{background:var(--red)}
+.bar span{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;color:var(--mute);z-index:1}
+#status{font-size:12px;color:var(--mute);text-align:center;margin:4px 0 8px}
+#toast{position:fixed;left:12px;right:12px;bottom:76px;background:#2a323c;border:1px solid var(--line);padding:12px;border-radius:10px;display:none;text-align:center;z-index:9}
+.demo{display:inline-block;background:var(--violet);color:#111;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;vertical-align:middle}
+#dash{display:none}
+body.dash nav{display:none}body.dash.ctl nav{display:flex}
+body.dash main{padding:0;overflow:hidden}
+body.dash #drive{height:100%}body.dash #portrait{display:none}
+body.dash #dash{display:grid;grid-template-columns:8vw 1fr 8vw;gap:2vw;height:100%;padding:3vh 2vw;transition:background .3s}
+#dash.fast{background:#0c2417}#dash.slow{background:#2a1010}
+#dash .bar{width:auto;height:auto;border-radius:1.5vw}#dash .bar span{font-size:3.2vh;top:1vh}
+#dMid{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+#dTop,#dBot{display:flex;justify-content:space-between;align-items:flex-end;gap:2vw}
+#dTop{align-items:flex-start}
+.dl{font-size:3.4vh;color:var(--mute);letter-spacing:.1em;text-transform:uppercase}
+.dv{font-size:13vh;font-weight:700;line-height:1}
+#dDelta{font-size:40vh;font-weight:800;line-height:.95;text-align:center;letter-spacing:-.04em}
+#dTrack{height:4.5vh;background:#0f1318;border:1px solid var(--line);border-radius:3vh;position:relative;overflow:hidden}
+#dTrack i{position:absolute;top:0;bottom:0;width:0}#dTrack b{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff}
+#dRun{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);width:auto;padding:3.5vh 6vw;font-size:5vh;display:none;z-index:5;box-shadow:0 0 0 3px #fff,0 0 0 100vw rgba(0,0,0,.55)}
+body.dash.idle #dRun,body.dash.ctl #dRun{display:block}
+</style>
+</head>
+<body>
+<main>
+<!-- DRIVE -->
+<section id="drive" class="on">
+ <div id="dash">
+  <div class="bar k"><span>BRK</span><i id="dK"></i></div>
+  <div id="dMid">
+    <div id="dTop">
+      <div><div class="dl">Lap <span id="dLapN">–</span></div><div id="dTime" class="dv num">0:00.00</div></div>
+      <div id="dStatus" class="dl" style="text-align:center;letter-spacing:0;text-transform:none;flex:1"></div>
+      <div style="text-align:right"><div class="dl">mph</div><div id="dSpd" class="dv num">0</div></div>
+    </div>
+    <div id="dDelta" class="num m">&nbsp;</div>
+    <div id="dTrack"><i id="dFill"></i><b></b></div>
+    <div id="dBot">
+      <div><div class="dl">Last</div><div id="dLast" class="dv num">–</div></div>
+      <div style="text-align:right"><div class="dl">Best</div><div id="dBest" class="dv num v">–</div></div>
+    </div>
+  </div>
+  <div class="bar t"><span>THR</span><i id="dT"></i></div>
+  <button class="b pri" id="dRun">Start session</button>
+ </div>
+ <div id="portrait">
+  <div id="status">GPS off</div>
+  <div class="lbl" style="text-align:center">Lap <span id="lapN">–</span> <span id="demoTag"></span></div>
+  <div id="lapT" class="num">0:00.00</div>
+  <div id="delta" class="num m">&nbsp;</div>
+  <div class="card">
+    <div class="pedals">
+      <div class="bar k"><span>BRK</span><i id="bK"></i></div>
+      <div class="bar t"><span>THR</span><i id="bT"></i></div>
+      <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-content:center">
+        <div class="stat"><div class="lbl">mph</div><div id="spd" class="big num">0</div></div>
+        <div class="stat"><div class="lbl">Best</div><div id="best" class="big num v">–</div></div>
+        <div class="stat"><div class="lbl">Last</div><div id="last" class="big num">–</div></div>
+        <div class="stat"><div class="lbl">Long / Lat g</div><div id="gg" class="big num" style="font-size:5vw;line-height:1.7;white-space:nowrap">0.0 / 0.0</div></div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:6px">Throttle &amp; brake are estimated from GPS acceleration, not pedal sensors.</div>
+  </div>
+  <div class="card" style="padding:6px"><canvas id="map" height="180"></canvas></div>
+  <div class="row" style="margin-bottom:10px">
+    <button class="b" id="btnGate">Move start/finish here</button>
+    <button class="b pri" id="btnRun">Start session</button>
+  </div>
+  <button class="b" id="btnGps">Enable GPS</button>
+ </div>
+</section>
+
+<!-- LAPS -->
+<section id="laps">
+  <div class="card">
+    <div class="lbl">Session</div>
+    <select id="sessSel" style="margin-top:6px"></select>
+    <div class="row" style="margin-top:10px">
+      <div><div class="lbl">Best</div><div id="sBest" class="big num v">–</div></div>
+      <div><div class="lbl">Theoretical</div><div id="sTheo" class="big num a">–</div></div>
+      <div><div class="lbl">Laps</div><div id="sCount" class="big num">0</div></div>
+    </div>
+  </div>
+  <div class="card"><table id="lapTbl"></table><div id="noLaps" class="note">No laps yet. Start a session and cross the start/finish line to begin timing.</div></div>
+  <div class="row">
+    <button class="b" id="btnCsv">Export CSV</button>
+    <button class="b" id="btnDel">Delete session</button>
+  </div>
+</section>
+
+<!-- ANALYSIS -->
+<section id="ana">
+  <div class="card">
+    <div class="row">
+      <div><div class="lbl">Lap</div><select id="lapSel"></select></div>
+      <div><div class="lbl">Compare to</div><select id="refSel"></select></div>
+    </div>
+  </div>
+  <div id="anaEmpty" class="card note">Complete a lap to see analysis.</div>
+  <div id="anaBody" style="display:none">
+    <div class="card"><div class="lbl">Summary</div><table id="sumTbl"></table></div>
+    <div class="card"><div class="lbl">Speed (mph) vs distance — <span class="a">lap</span> / <span class="v">reference</span></div><canvas id="cSpd" height="170"></canvas></div>
+    <div class="card"><div class="lbl">Estimated <span class="g">throttle</span> / <span class="r">brake</span> %</div><canvas id="cIn" height="120"></canvas></div>
+    <div class="card"><div class="lbl">Time delta to reference (s) — above zero = slower</div><canvas id="cDel" height="110"></canvas></div>
+    <div class="card"><div class="lbl">Track map — <span class="g">throttle</span> / <span class="r">brake</span> / <span class="m">coast</span></div><canvas id="cMap" height="200"></canvas></div>
+    <div class="card"><div class="lbl">Braking zones</div><table id="bzTbl"></table></div>
+    <div class="card"><div class="lbl">g-g diagram (lateral vs longitudinal)</div><canvas id="cGG" height="240"></canvas></div>
+    <div class="card"><div class="lbl">Coaching notes</div><div id="notes" style="margin-top:6px"></div></div>
+  </div>
+</section>
+
+<!-- SETUP -->
+<section id="setup">
+  <div class="card">
+    <div class="lbl">Track / session name</div><input id="inName" value="Miami road course" style="margin:6px 0 10px">
+    <div class="lbl">Car</div><input id="inCar" value="Infiniti G35" style="margin-top:6px">
+  </div>
+  <div class="card">
+    <div class="lbl">Start/finish line</div>
+    <div id="gateInfo" class="note" style="margin:6px 0 10px">Not set.</div>
+    <button class="b" id="btnClrGate">Clear start/finish</button>
+    <div class="note" style="margin-top:10px">Set automatically on the front straight at Homestead-Miami Speedway (road course layouts) and Miami International Autodrome as soon as GPS sees you at the track. Anywhere else, or to override, tap <b>Move start/finish here</b> as you cross your chosen line.</div>
+  </div>
+  <div class="card">
+    <div class="lbl">Car model for input estimates</div>
+    <div class="row" style="margin-top:6px">
+      <div><div class="note">Weight w/ driver (lb)</div><input id="inMass" type="number" inputmode="numeric" value="3750"></div>
+      <div><div class="note">Wheel hp</div><input id="inHp" type="number" inputmode="numeric" value="225"></div>
+    </div>
+    <div class="note" style="margin-top:10px">Throttle = how much of the car's available acceleration you're using at that speed; brake = deceleration beyond coasting. Both self-calibrate to the hardest accel and braking seen in the session.</div>
+  </div>
+  <div class="card">
+    <button class="b" id="btnDemo">Run demo laps (simulated)</button>
+    <div class="note" style="margin-top:10px">Phone GPS updates about once a second, so lap times are good to roughly ±0.1–0.2 s. A Bluetooth 10 Hz+ GPS receiver paired to the phone sharpens everything. Mount the phone with a clear view of the sky.</div>
+  </div>
+</section>
+</main>
+<nav>
+  <button data-t="drive" class="on">Drive</button><button data-t="laps">Laps</button><button data-t="ana">Analysis</button><button data-t="setup">Setup</button>
+</nav>
+<div id="toast"></div>
+
+<script id="core">
+const Core=(()=>{
+const HALF=30,MINLAP=15,G=9.80665;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+function proj(o,lat,lon){return[(lon-o.lon)*Math.cos(o.lat*Math.PI/180)*111320,(lat-o.lat)*110540]}
+function unproj(o,x,y){return[o.lat+y/110540,o.lon+x/(Math.cos(o.lat*Math.PI/180)*111320)]}
+function crossing(g,p0,p1){
+  const a0=(p0.x-g.x)*g.dx+(p0.y-g.y)*g.dy,a1=(p1.x-g.x)*g.dx+(p1.y-g.y)*g.dy;
+  if(!(a0<0&&a1>=0))return null;
+  const f=-a0/(a1-a0),cx=p0.x+f*(p1.x-p0.x)-g.x,cy=p0.y+f*(p1.y-p0.y)-g.y;
+  if(Math.abs(-cx*g.dy+cy*g.dx)>HALF)return null;
+  return{f,t:p0.t+f*(p1.t-p0.t)};
+}
+function Engine(){
+  const S={origin:null,gate:null,prev:null,cur:null,running:false,lapStart:null,samples:[],dist:0,laps:[]};
+  function gateXY(){const[x,y]=proj(S.origin,S.gate.lat,S.gate.lon);return{x,y}}
+  function setGate(){const c=S.cur;if(!c)return false;S.gate={lat:c.lat,lon:c.lon,dir:(c.v>3&&c.hd)?c.hd.slice():null};S.lapStart=null;S.samples=[];return true}
+  function feed(f){
+    if(!S.origin)S.origin={lat:f.lat,lon:f.lon};
+    const[x,y]=proj(S.origin,f.lat,f.lon),p={t:f.t,x,y,lat:f.lat,lon:f.lon,v:0,hd:null},pv=S.prev;
+    let seg=0,hd=null,ev=null;
+    if(pv){
+      const dt=(p.t-pv.t)/1000;if(dt<=0)return null;
+      seg=Math.hypot(x-pv.x,y-pv.y);
+      p.v=(f.speed!=null&&f.speed>=0&&isFinite(f.speed))?f.speed:seg/dt;
+      if(seg>1)hd=[(x-pv.x)/seg,(y-pv.y)/seg];
+      p.hd=hd||pv.hd;
+    }else if(f.speed>0)p.v=f.speed;
+    S.cur=p;
+    if(S.running&&S.gate&&pv){
+      const g=gateXY();
+      if(!S.gate.dir&&p.v>3&&hd&&Math.hypot(x-g.x,y-g.y)<40){S.gate.dir=hd.slice();ev={type:'gate'}}
+      if(S.gate.dir){
+        g.dx=S.gate.dir[0];g.dy=S.gate.dir[1];
+        const c=crossing(g,pv,p);
+        if(c&&(S.lapStart==null||c.t-S.lapStart>MINLAP*1000)){
+          if(S.lapStart!=null){
+            const lap={n:S.laps.length+1,time:(c.t-S.lapStart)/1000,len:S.dist+c.f*seg,samples:S.samples};
+            lap.top=lap.samples.reduce((m,s)=>Math.max(m,s.v),0);
+            S.laps.push(lap);ev={type:'lap',lap};
+          }else ev={type:'start'};
+          S.lapStart=c.t;S.dist=(1-c.f)*seg;
+          S.samples=[{t:(p.t-c.t)/1000,d:S.dist,x,y,v:p.v}];
+          S.prev=p;return ev;
+        }
+      }
+    }
+    if(S.running&&S.lapStart!=null&&pv){S.dist+=seg;S.samples.push({t:(p.t-S.lapStart)/1000,d:S.dist,x,y,v:p.v})}
+    S.prev=p;return ev;
+  }
+  return{S,feed,setGate};
+}
+/* longitudinal + lateral acceleration from speed and path curvature */
+function channels(sm){
+  const n=sm.length,vs=[],h=[];
+  for(let i=0;i<n;i++){const a=sm[Math.max(0,i-1)].v,b=sm[i].v,c=sm[Math.min(n-1,i+1)].v;vs.push((a+2*b+c)/4)}
+  for(let i=0;i<n;i++){const a=sm[Math.max(0,i-1)],b=sm[Math.min(n-1,i+1)];h.push(Math.atan2(b.y-a.y,b.x-a.x))}
+  return sm.map((s,i)=>{
+    let i0=Math.max(0,i-1),i1=Math.min(n-1,i+1);
+    while(i0>0&&s.t-sm[i0].t<0.5)i0--;while(i1<n-1&&sm[i1].t-s.t<0.5)i1++;
+    const dt=sm[i1].t-sm[i0].t;
+    let al=0,ay=0;
+    if(dt>0){al=(vs[i1]-vs[i0])/dt;let dh=h[i1]-h[i0];dh=Math.atan2(Math.sin(dh),Math.cos(dh));ay=vs[i]>3?vs[i]*dh/dt:0}
+    return Object.assign({},s,{vs:vs[i],al:clamp(al,-15,10),ay:clamp(ay,-18,18)});
+  });
+}
+const drag=v=>0.15+0.00023*v*v;
+const trac=(v,car)=>Math.min(4.5,car.hp*745.7/(car.kg*Math.max(v,5)));
+function calibrate(all,car){
+  const r=[],d=[];
+  for(const s of all){const dem=s.al+drag(s.vs);if(dem>0.3)r.push(dem/trac(s.vs,car));const dc=-dem-0.4;if(dc>1)d.push(dc)}
+  const pc=(a,q)=>{a=a.slice().sort((x,y)=>x-y);return a[Math.min(a.length-1,Math.floor(q*a.length))]};
+  return{k:r.length>=40?clamp(pc(r,.97),.5,1.5):1,bmax:d.length>=25?clamp(pc(d,.98),5,12):9};
+}
+function inputs(ch,cal,car){
+  return ch.map(s=>{const dem=s.al+drag(s.vs);
+    return Object.assign({},s,{thr:clamp(dem/(trac(s.vs,car)*cal.k)),brk:clamp((-dem-0.4)/cal.bmax)})});
+}
+function timeAt(lap,d){
+  const sm=lap.samples;let pd=0,pt=0;
+  for(const s of sm){if(s.d>=d)return pt+(s.t-pt)*(s.d>pd?(d-pd)/(s.d-pd):0);pd=s.d;pt=s.t}
+  return pt+(lap.time-pt)*(lap.len>pd?clamp((d-pd)/(lap.len-pd)):1);
+}
+function sectors(lap){const a=timeAt(lap,lap.len/3),b=timeAt(lap,2*lap.len/3);return[a,b-a,lap.time-b]}
+function brakeZones(ch){
+  const z=[];let cur=null;
+  ch.forEach((s,i)=>{
+    if(s.brk>0.15){if(!cur)cur={d:s.d,t0:s.t,vIn:s.vs,peak:0};cur.peak=Math.max(cur.peak,-s.al/G);cur.vOut=s.vs;cur.t1=s.t}
+    else if(cur){if(cur.t1-cur.t0>=0.8&&cur.vIn-cur.vOut>3)z.push(cur);cur=null}
+  });
+  if(cur&&cur.t1-cur.t0>=0.8&&cur.vIn-cur.vOut>3)z.push(cur);
+  return z;
+}
+function lapStats(ch){
+  const n=ch.length||1,cnt=f=>ch.filter(f).length/n*100;
+  return{full:cnt(s=>s.thr>0.9),part:cnt(s=>s.thr>0.05&&s.thr<=0.9&&s.brk<=0.05),brk:cnt(s=>s.brk>0.05),
+    coast:cnt(s=>s.thr<=0.05&&s.brk<=0.05),
+    top:Math.max(...ch.map(s=>s.v)),min:Math.min(...ch.map(s=>s.v)),
+    pkBrk:Math.max(0,...ch.map(s=>-s.al/G)),pkLat:Math.max(0,...ch.map(s=>Math.abs(s.ay)/G)),pkAcc:Math.max(0,...ch.map(s=>s.al/G))};
+}
+/* simulated circuit for the demo */
+function demoTrack(){
+  const N=1400,p=[];
+  for(let i=0;i<N;i++){const th=2*Math.PI*i/N;p.push([430*Math.cos(th)+120*Math.cos(3*th),270*Math.sin(th)+60*Math.sin(2*th)])}
+  const ds=[],cum=[0],vm=[];
+  for(let i=0;i<N;i++){const a=p[i],b=p[(i+1)%N];ds.push(Math.hypot(b[0]-a[0],b[1]-a[1]));cum.push(cum[i]+ds[i])}
+  for(let i=0;i<N;i++){const a=p[(i+N-1)%N],b=p[i],c=p[(i+1)%N];
+    let dh=Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);dh=Math.atan2(Math.sin(dh),Math.cos(dh));
+    vm.push(Math.min(60,Math.sqrt(11/Math.max(Math.abs(dh)/ds[i],1e-4))))}
+  const v=vm.slice(),car={hp:225,kg:1700};
+  for(let r=0;r<2;r++){
+    for(let i=0;i<N;i++){const j=(i+1)%N;v[j]=Math.min(v[j],Math.sqrt(v[i]*v[i]+2*(trac(v[i],car)-drag(v[i]))*ds[i]))}
+    for(let i=N-1;i>=0;i--){const j=(i+1)%N;v[i]=Math.min(v[i],Math.sqrt(v[j]*v[j]+2*8.2*ds[i]))}
+  }
+  return{p,cum,v,N,total:cum[N]};
+}
+function demoAt(tr,s){
+  s=((s%tr.total)+tr.total)%tr.total;let lo=0,hi=tr.N;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(tr.cum[m]<=s)lo=m;else hi=m}
+  const f=(s-tr.cum[lo])/(tr.cum[lo+1]-tr.cum[lo]),a=tr.p[lo],b=tr.p[(lo+1)%tr.N];
+  return{x:a[0]+f*(b[0]-a[0]),y:a[1]+f*(b[1]-a[1]),v:tr.v[lo]+f*(tr.v[(lo+1)%tr.N]-tr.v[lo])};
+}
+return{Engine,channels,calibrate,inputs,timeAt,sectors,brakeZones,lapStats,demoTrack,demoAt,proj,unproj,G};
+})();
+if(typeof module!=='undefined')module.exports=Core;
+</script>
+
+<script id="ui">
+(()=>{
+const $=id=>document.getElementById(id),MPH=2.23694,KEY='laptrack.sessions.v1';
+const fmt=t=>{if(t==null||!isFinite(t))return'–';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
+const sgn=(d,dp=2)=>(d>=0?'+':'−')+Math.abs(d).toFixed(dp);
+let eng=Core.Engine(),sess=null,sessions=[],viewId=null,watch=null,wake=null,demo=null,recent=[],fixTimes=[],lastAcc=null,liveCal={k:1,bmax:9},liveDelta=null;
+const C=k=>getComputedStyle(document.documentElement).getPropertyValue('--'+k).trim();
+const car=()=>({hp:Math.max(50,+$('inHp').value||225),kg:Math.max(500,(+$('inMass').value||3750)*0.4536)});
+const now=()=>demo?demo.t:Date.now();
+const insecure=()=>!window.isSecureContext;
+/* built-in start/finish lines (AiM RaceStudio track data): point on the front straight + direction of travel [east,north] */
+const TRACKS=[
+  {name:'Homestead-Miami Speedway',lat:25.4537672,lon:-80.4097492,dir:[-0.892,-0.452]},
+  {name:'Miami International Autodrome',lat:25.9591007,lon:-80.237415,dir:[0.847,-0.532]}
+];
+let autoOff=false;
+function autoGate(f){
+  if(eng.S.gate||autoOff||demo)return;
+  for(const t of TRACKS){
+    const[x,y]=Core.proj(t,f.lat,f.lon);
+    if(Math.hypot(x,y)<4000){eng.S.gate={lat:t.lat,lon:t.lon,dir:t.dir.slice(),track:t.name};$('inName').value=t.name;if(sess&&!sess.laps.length)sess.name=t.name;gateInfo();toast(t.name+' detected — start/finish line set on the front straight',4000);return}
+  }
+}
+
+function toast(m,ms=2600){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)}
+function load(){try{sessions=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){sessions=[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(sessions))}catch(e){toast('Storage full — export and delete old sessions')}}
+const r1=x=>Math.round(x*10)/10,r2=x=>Math.round(x*100)/100;
+function persist(){
+  if(!sess)return;
+  sess.origin=eng.S.origin;sess.gate=eng.S.gate;
+  sess.laps=eng.S.laps.map(l=>({n:l.n,time:l.time,len:l.len,top:l.top,samples:l.samples.map(s=>({t:r2(s.t),d:r1(s.d),x:r1(s.x),y:r1(s.y),v:r2(s.v)}))}));
+  if(!sessions.includes(sess))sessions.unshift(sess);
+  save();
+}
+function viewSess(){return sessions.find(s=>s.id===viewId)||sess}
+function bestOf(laps){return laps&&laps.length?laps.reduce((a,b)=>b.time<a.time?b:a):null}
+
+/* ---------- GPS ---------- */
+function startGPS(){
+  if(watch!=null||demo)return;
+  if(!('geolocation'in navigator)){toast('This browser has no GPS access');return}
+  watch=navigator.geolocation.watchPosition(p=>{
+    lastAcc=p.coords.accuracy;
+    onFix({t:p.timestamp,lat:p.coords.latitude,lon:p.coords.longitude,speed:p.coords.speed});
+  },e=>{
+    setStatus(insecure()?'GPS blocked: this page was opened as a local file. Host it at an https:// address and open that link.':'GPS error: '+(e.code===1?'location permission denied — allow Location for this site in browser settings':e.message));
+    if(e.code===1){navigator.geolocation.clearWatch(watch);watch=null;$('btnGps').style.display=''}
+  },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  $('btnGps').style.display='none';setStatus('Waiting for GPS fix…');
+}
+async function lockScreen(on){try{if(on&&'wakeLock'in navigator)wake=await navigator.wakeLock.request('screen');else if(wake){wake.release();wake=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&eng.S.running)lockScreen(true)});
+
+function onFix(f){
+  autoGate(f);const ev=eng.feed(f),c=eng.S.cur;if(!c)return;
+  fixTimes.push(f.t);if(fixTimes.length>6)fixTimes.shift();
+  recent.push({t:f.t/1000,x:c.x,y:c.y,v:c.v,d:0});if(recent.length>7)recent.shift();
+  if(recent.length>=3){
+    const ch=Core.inputs(Core.channels(recent),liveCal,car()),s=ch[ch.length-1];
+    $('bT').style.height=$('dT').style.height=(s.thr*100)+'%';$('bK').style.height=$('dK').style.height=(s.brk*100)+'%';
+    $('gg').textContent=(s.al/Core.G).toFixed(1)+' / '+Math.abs(s.ay/Core.G).toFixed(1);
+  }
+  $('spd').textContent=$('dSpd').textContent=Math.round(c.v*MPH);
+  const b=bestOf(eng.S.laps),sm=eng.S.samples;
+  liveDelta=(b&&eng.S.lapStart!=null&&sm.length)?sm[sm.length-1].t-Core.timeAt(b,sm[sm.length-1].d):null;
+  if(ev){
+    if(ev.type==='gate')toast('Start/finish direction learned');
+    if(ev.type==='start')toast('Timing started');
+    if(ev.type==='lap'){
+      const all=[].concat(...eng.S.laps.map(l=>Core.channels(l.samples)));liveCal=Core.calibrate(all,car());
+      persist();viewId=sess.id;renderLaps();
+      const bb=bestOf(eng.S.laps);toast('Lap '+ev.lap.n+': '+fmt(ev.lap.time)+(bb===ev.lap&&eng.S.laps.length>1?' — best lap':''),4000);
+    }
+    gateInfo();
+  }
+  status();drawLiveMap();
+}
+function setStatus(t){$('status').textContent=t;$('dStatus').textContent=t}
+function status(){
+  const hz=fixTimes.length>1?(fixTimes.length-1)*1000/(fixTimes[fixTimes.length-1]-fixTimes[0]):0,g=eng.S.gate;
+  setStatus((demo?'SIMULATED · ':('GPS ±'+(lastAcc!=null?Math.round(lastAcc):'?')+' m · '))+hz.toFixed(1)+' Hz · line '+(g?(g.dir?'set':'set, learning direction'):'not set')+(eng.S.running?' · recording':''));
+}
+function gateInfo(){const g=eng.S.gate;$('gateInfo').textContent=g?((g.track?g.track+' (built-in) · ':'')+g.lat.toFixed(6)+', '+g.lon.toFixed(6)+(g.dir?' · direction set':' · direction will be learned on first pass')):'Not set.'}
+
+/* ---------- session control ---------- */
+function newSession(isDemo){
+  const keepGate=!isDemo&&eng.S.gate&&!(sess&&sess.demo)?eng.S.gate:null,keepO=eng.S.origin,cur=eng.S.cur,prev=eng.S.prev;
+  eng=Core.Engine();
+  if(keepGate){eng.S.origin=keepO;eng.S.gate=keepGate;eng.S.cur=cur;eng.S.prev=prev}
+  sess={id:Date.now().toString(36),name:$('inName').value.trim()||'Session',car:$('inCar').value.trim(),date:new Date().toISOString(),demo:!!isDemo,laps:[]};
+  liveCal={k:1,bmax:9};liveDelta=null;viewId=sess.id;$('demoTag').innerHTML=isDemo?'<span class="demo">DEMO</span>':'';
+}
+function setRun(on){
+  eng.S.running=on;if(!on){eng.S.lapStart=null;eng.S.samples=[]}
+  for(const b of[$('btnRun'),$('dRun')]){b.textContent=on?'Stop session':'Start session';b.className='b '+(on?'stop':'pri')}document.body.classList.remove('ctl');lockScreen(on);status();
+}
+$('btnRun').onclick=()=>{
+  if(eng.S.running){setRun(false);if(demo)stopDemo();if(eng.S.laps.length)persist();renderLaps();return}
+  if(demo)stopDemo();
+  startGPS();newSession(false);setRun(true);
+  try{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  toast(eng.S.gate?'Recording — timing starts when you cross the line':'Recording — start/finish sets itself once GPS finds the track',3500);renderLaps();
+};
+$('btnGate').onclick=()=>{
+  if(demo){toast('Stop the demo first');return}
+  startGPS();
+  if(!eng.setGate()){toast('No GPS fix yet — try again in a moment');return}
+  gateInfo();status();toast(eng.S.gate.dir?'Start/finish set here':'Start/finish set — direction learned on first pass');drawLiveMap();
+};
+$('btnClrGate').onclick=()=>{autoOff=true;eng.S.gate=null;eng.S.lapStart=null;gateInfo();status();toast('Start/finish cleared')};
+$('btnGps').onclick=startGPS;
+
+/* ---------- demo ---------- */
+function startDemo(){
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}
+  if(eng.S.running)setRun(false);
+  const tr=Core.demoTrack(),o={lat:10,lon:10};
+  demo={t:1e9,s:tr.total-60,k:.985,tr};recent=[];fixTimes=[];
+  newSession(true);sess.name='Demo circuit';
+  const step=()=>{
+    const d=demo,a=Core.demoAt(tr,d.s),v=a.v*d.k;
+    const[lat,lon]=Core.unproj(o,a.x+(Math.random()-.5)*.6,a.y+(Math.random()-.5)*.6);
+    onFix({t:d.t,lat,lon,speed:Math.max(0,v+(Math.random()-.5)*.25)});
+    const ns=d.s+v*.2;if(Math.floor(ns/tr.total)>Math.floor(d.s/tr.total))d.k=.955+Math.random()*.045;
+    d.s=ns;d.t+=200;
+  };
+  step();step();eng.setGate();gateInfo();setRun(true);
+  demo.h=setInterval(()=>{for(let i=0;i<2;i++)step()},50);
+  show('drive');toast('Simulated laps running at 8× speed',3000);
+}
+function stopDemo(){if(!demo)return;clearInterval(demo.h);demo=null;eng.S.gate=null;eng.S.origin=null;eng.S.prev=eng.S.cur=null;recent=[];gateInfo();$('demoTag').innerHTML='';$('btnGps').style.display='';setStatus('GPS off')}
+$('btnDemo').onclick=()=>{if(demo){setRun(false);stopDemo();persist();renderLaps();$('btnDemo').textContent='Run demo laps (simulated)'}else{startDemo();$('btnDemo').textContent='Stop demo'}};
+
+/* ---------- timer loop ---------- */
+function tick(){
+  const S=eng.S;
+  $('lapN').textContent=S.lapStart!=null?S.laps.length+1:'–';
+  $('lapT').textContent=S.lapStart!=null?fmt(Math.max(0,(now()-S.lapStart)/1000)):'0:00.00';
+  const d=$('delta');
+  if(liveDelta!=null&&S.lapStart!=null){d.textContent=sgn(liveDelta);d.className='num '+(liveDelta<=0?'g':'r')}else{d.innerHTML='&nbsp;';d.className='num m'}
+  const b=bestOf(S.laps),l=S.laps[S.laps.length-1];
+  $('best').textContent=$('dBest').textContent=b?fmt(b.time):'–';$('last').textContent=$('dLast').textContent=l?fmt(l.time):'–';
+  $('dLapN').textContent=$('lapN').textContent;$('dTime').textContent=$('lapT').textContent;
+  const on=liveDelta!=null&&S.lapStart!=null,dd=$('dDelta'),f=$('dFill'),fast=on&&liveDelta<=0;
+  dd.textContent=on?sgn(liveDelta):'\u00a0';dd.className='num '+(on?(fast?'g':'r'):'m');
+  $('dash').className=on&&Math.abs(liveDelta)>=.05?(fast?'fast':'slow'):'';
+  if(on){const w=Math.min(Math.abs(liveDelta)/2,1)*50;f.style.width=w+'%';f.style.left=fast?(50-w)+'%':'50%';f.style.background=C(fast?'green':'red')}else f.style.width='0';
+  document.body.classList.toggle('idle',!S.running);
+  requestAnimationFrame(tick);
+}
+
+/* ---------- canvas helpers ---------- */
+function ctxOf(id){const c=$(id),dpr=window.devicePixelRatio||1,w=c.clientWidth,h=+(c.dataset.h||(c.dataset.h=c.getAttribute('height')));c.width=w*dpr;c.height=h*dpr;c.style.height=h+'px';const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);return{x,w,h}}
+function fit(pts,w,h,pad=14){
+  let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of pts){a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.y);d=Math.max(d,p.y)}
+  const s=Math.min((w-2*pad)/Math.max(b-a,20),(h-2*pad)/Math.max(d-c,20));
+  return p=>[w/2+(p.x-(a+b)/2)*s,h/2-(p.y-(c+d)/2)*s];
+}
+function drawGate(x,T,S){
+  if(!S.gate||!S.origin)return;const[gx,gy]=Core.proj(S.origin,S.gate.lat,S.gate.lon),[px,py]=T({x:gx,y:gy});
+  x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();
+  if(S.gate.dir){const nx=-S.gate.dir[1],ny=S.gate.dir[0];x.moveTo(px-nx*9,py+ny*9);x.lineTo(px+nx*9,py-ny*9)}else x.arc(px,py,5,0,7);
+  x.stroke();
+}
+function drawLiveMap(){
+  if(!$('drive').classList.contains('on'))return;
+  const S=eng.S,{x,w,h}=ctxOf('map'),ref=bestOf(S.laps)||S.laps[0],pts=(ref?ref.samples:[]).concat(S.samples);
+  if(S.cur)pts.push(S.cur);
+  if(!pts.length){x.fillStyle=C('mute');x.font='12px sans-serif';x.textAlign='center';x.fillText('Track map appears as you drive',w/2,h/2);return}
+  const T=fit(pts,w,h);
+  const path=(a,col,lw)=>{if(a.length<2)return;x.strokeStyle=col;x.lineWidth=lw;x.lineJoin='round';x.beginPath();a.forEach((p,i)=>{const[u,v]=T(p);i?x.lineTo(u,v):x.moveTo(u,v)});x.stroke()};
+  if(ref)path(ref.samples.concat(ref.samples[0]),'#3a4450',5);
+  path(S.samples,C('amber'),2.5);drawGate(x,T,S);
+  if(S.cur){const[u,v]=T(S.cur);x.fillStyle=C('amber');x.beginPath();x.arc(u,v,5,0,7);x.fill()}
+}
+function chart(id,series,opt={}){
+  const{x,w,h}=ctxOf(id),L=32,B=16,T=6,R=6;
+  let xm=0,y0=opt.min??1e9,y1=opt.max??-1e9;
+  for(const s of series)for(const p of s.pts){xm=Math.max(xm,p[0]);if(opt.min==null)y0=Math.min(y0,p[1]);if(opt.max==null)y1=Math.max(y1,p[1])}
+  if(opt.sym){const m=Math.max(Math.abs(y0),Math.abs(y1),.2);y0=-m;y1=m}
+  if(y1-y0<1e-6)y1=y0+1;
+  const X=v=>L+v/xm*(w-L-R),Y=v=>T+(1-(v-y0)/(y1-y0))*(h-T-B);
+  x.font='10px ui-monospace,monospace';x.fillStyle=C('mute');x.strokeStyle=C('line');x.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,yy=Y(v);x.beginPath();x.moveTo(L,yy);x.lineTo(w-R,yy);x.stroke();x.textAlign='right';x.fillText(Math.abs(y1-y0)<5?v.toFixed(1):Math.round(v),L-4,yy+3)}
+  x.textAlign='center';for(let i=1;i<=3;i++){const v=xm*i/4;x.fillText((v/1609.34).toFixed(2)+' mi',X(v),h-3)}
+  if(opt.sym){x.strokeStyle='#55606c';x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-R,Y(0));x.stroke()}
+  for(const s of series){
+    if(!s.pts.length)continue;x.beginPath();s.pts.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));
+    if(s.fill){x.lineTo(X(s.pts[s.pts.length-1][0]),Y(0));x.lineTo(X(s.pts[0][0]),Y(0));x.closePath();x.globalAlpha=.55;x.fillStyle=s.col;x.fill();x.globalAlpha=1}
+    else{x.strokeStyle=s.col;x.lineWidth=s.lw||2;x.stroke()}
+  }
+}
+
+/* ---------- laps tab ---------- */
+function renderLaps(){
+  const sel=$('sessSel'),list=sessions.slice();if(sess&&!list.includes(sess))list.unshift(sess);
+  sel.innerHTML=list.map(s=>`<option value="${s.id}">${esc(s.name)} · ${new Date(s.date).toLocaleDateString()} ${new Date(s.date).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}${s.demo?' (demo)':''}</option>`).join('')||'<option>No sessions</option>';
+  if(!list.find(s=>s.id===viewId))viewId=list[0]?list[0].id:null;
+  sel.value=viewId||'';
+  const s=viewSess(),laps=s?(s===sess?eng.S.laps:s.laps):[],b=bestOf(laps);
+  $('sCount').textContent=laps.length;$('sBest').textContent=b?fmt(b.time):'–';
+  const sec=laps.map(Core.sectors),bs=[0,1,2].map(i=>Math.min(...sec.map(x=>x[i])));
+  $('sTheo').textContent=laps.length?fmt(bs[0]+bs[1]+bs[2]):'–';
+  $('noLaps').style.display=laps.length?'none':'';
+  $('lapTbl').innerHTML=laps.length?'<tr><th>Lap</th><th>Time</th><th>Δ best</th><th>S1</th><th>S2</th><th>S3</th><th>Top</th></tr>'+laps.map((l,i)=>
+    `<tr data-n="${l.n}"><td>${l.n}</td><td class="num ${l===b?'v':''}">${fmt(l.time)}</td><td class="num m">${l===b?'':sgn(l.time-b.time)}</td>`+
+    sec[i].map((t,j)=>`<td class="num ${t===bs[j]?'v':''}">${t.toFixed(2)}</td>`).join('')+`<td class="num">${Math.round(l.top*MPH)}</td></tr>`).join(''):'';
+  fillSel(laps,b);
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fillSel(laps,b){
+  const ls=$('lapSel'),rs=$('refSel'),pl=ls.value,pr=rs.value;
+  const o=laps.map(l=>`<option value="${l.n}">Lap ${l.n} — ${fmt(l.time)}${l===b?' ★':''}</option>`).join('');
+  ls.innerHTML=o;rs.innerHTML=o;
+  if(laps.length){ls.value=laps.find(l=>l.n==pl)?pl:laps[laps.length-1].n;rs.value=laps.find(l=>l.n==pr)&&ls.dataset.s===viewId?pr:b.n}
+  ls.dataset.s=viewId||'';
+}
+$('sessSel').onchange=e=>{viewId=e.target.value;renderLaps()};
+$('lapTbl').onclick=e=>{const tr=e.target.closest('tr[data-n]');if(tr){$('lapSel').value=tr.dataset.n;show('ana')}};
+$('btnDel').onclick=()=>{
+  const s=viewSess();if(!s)return;const b=$('btnDel');
+  if(b.dataset.arm!==s.id){b.dataset.arm=s.id;b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.arm='';b.textContent='Delete session'},3000);return}
+  b.dataset.arm='';b.textContent='Delete session';
+  if(s===sess&&eng.S.running){toast('Stop the session first');return}
+  sessions=sessions.filter(x=>x!==s);if(s===sess){sess=null;eng.S.laps=[]}save();viewId=null;renderLaps();toast('Session deleted');
+};
+$('btnCsv').onclick=()=>{
+  const s=viewSess(),laps=s?(s===sess?eng.S.laps:s.laps):[];if(!laps.length){toast('No laps to export');return}
+  const o=s===sess?eng.S.origin:s.origin,cr=car(),cal=Core.calibrate([].concat(...laps.map(l=>Core.channels(l.samples))),cr);
+  const rows=['lap,lap_time_s,time_s,dist_m,lat,lon,speed_mph,long_g,lat_g,throttle_est_pct,brake_est_pct'];
+  for(const l of laps)for(const p of Core.inputs(Core.channels(l.samples),cal,cr)){
+    const[la,lo]=o?Core.unproj(o,p.x,p.y):[0,0];
+    rows.push([l.n,l.time.toFixed(3),p.t.toFixed(2),p.d.toFixed(1),la.toFixed(7),lo.toFixed(7),(p.v*MPH).toFixed(1),(p.al/Core.G).toFixed(3),(p.ay/Core.G).toFixed(3),Math.round(p.thr*100),Math.round(p.brk*100)].join(','));
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
+  a.download=(s.name||'session').replace(/[^\w-]+/g,'_')+'_'+s.date.slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();
+};
+
+/* ---------- analysis tab ---------- */
+function renderAna(){
+  const s=viewSess(),laps=s?(s===sess?eng.S.laps:s.laps):[],lap=laps.find(l=>l.n==$('lapSel').value),ref=laps.find(l=>l.n==$('refSel').value)||lap;
+  $('anaEmpty').style.display=lap?'none':'';$('anaBody').style.display=lap?'':'none';if(!lap)return;
+  const cr=car(),cal=Core.calibrate([].concat(...laps.map(l=>Core.channels(l.samples))),cr);
+  const ch=Core.inputs(Core.channels(lap.samples),cal,cr),rc=Core.inputs(Core.channels(ref.samples),cal,cr);
+  const st=Core.lapStats(ch),rs=Core.lapStats(rc),sc=Core.sectors(lap),rsc=Core.sectors(ref),same=lap===ref;
+  const row=(k,a,b,d)=>`<tr><td>${k}</td><td class="num">${a}</td><td class="num m">${same?'':b}</td><td class="num ${d==null||same?'':(d<=0?'g':'r')}">${d==null||same?'':sgn(d)}</td></tr>`;
+  const pc=x=>Math.round(x)+'%',g=x=>x.toFixed(2)+' g';
+  $('sumTbl').innerHTML='<tr><th></th><th>Lap '+lap.n+'</th><th>'+(same?'':'Lap '+ref.n)+'</th><th>'+(same?'':'Δ')+'</th></tr>'+
+    row('Lap time',fmt(lap.time),fmt(ref.time),lap.time-ref.time)+
+    sc.map((t,i)=>row('Sector '+(i+1),t.toFixed(2),rsc[i].toFixed(2),t-rsc[i])).join('')+
+    row('Top speed',Math.round(st.top*MPH)+' mph',Math.round(rs.top*MPH)+' mph')+
+    row('Min speed',Math.round(st.min*MPH)+' mph',Math.round(rs.min*MPH)+' mph')+
+    row('Full throttle',pc(st.full),pc(rs.full))+row('Part throttle',pc(st.part),pc(rs.part))+
+    row('Braking',pc(st.brk),pc(rs.brk))+row('Coasting',pc(st.coast),pc(rs.coast))+
+    row('Peak braking',g(st.pkBrk),g(rs.pkBrk))+row('Peak lateral',g(st.pkLat),g(rs.pkLat));
+  chart('cSpd',[{pts:rc.map(p=>[p.d,p.v*MPH]),col:C('violet'),lw:1.5},{pts:ch.map(p=>[p.d,p.v*MPH]),col:C('amber')}].slice(same?1:0),{min:0});
+  chart('cIn',[{pts:ch.map(p=>[p.d,p.thr*100]),col:C('green'),fill:1},{pts:ch.map(p=>[p.d,p.brk*100]),col:C('red'),fill:1}],{min:0,max:100});
+  const del=ch.map(p=>[p.d,p.t-Core.timeAt(ref,p.d*ref.len/lap.len)]);
+  chart('cDel',[{pts:del,col:C('amber')}],{sym:1});
+  // input-coloured map
+  {const{x,w,h}=ctxOf('cMap'),T=fit(ch,w,h,18);x.lineWidth=5;x.lineCap='round';
+   for(let i=1;i<ch.length;i++){const p=ch[i],[a,b]=T(ch[i-1]),[c,d]=T(p);
+     x.strokeStyle=p.brk>.05?`rgba(255,77,77,${.35+.65*p.brk})`:p.thr>.05?`rgba(43,213,118,${.25+.75*p.thr})`:'#5b6672';
+     x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke()}
+   const zs=Core.brakeZones(ch);x.fillStyle='#fff';x.font='bold 11px sans-serif';x.textAlign='center';
+   zs.forEach((z,i)=>{const p=ch.find(q=>q.d>=z.d),[u,v]=T(p);x.fillStyle='#000';x.beginPath();x.arc(u,v,8,0,7);x.fill();x.fillStyle='#fff';x.fillText(i+1,u,v+4)});
+   const[u,v]=T(ch[0]);x.fillStyle='#fff';x.fillRect(u-2,v-9,4,18);
+   $('bzTbl').innerHTML=zs.length?'<tr><th>#</th><th>At</th><th>Entry</th><th>Exit</th><th>Peak</th><th>Time</th></tr>'+zs.map((z,i)=>
+     `<tr><td>${i+1}</td><td class="num">${(z.d/1609.34).toFixed(2)} mi</td><td class="num">${Math.round(z.vIn*MPH)}</td><td class="num">${Math.round(z.vOut*MPH)}</td><td class="num">${z.peak.toFixed(2)} g</td><td class="num">${(z.t1-z.t0).toFixed(1)} s</td></tr>`).join(''):'<tr><td class="note">No distinct braking zones detected.</td></tr>';
+   notes(lap,ref,ch,st,zs,sc,rsc,cal,same);}
+  // g-g
+  {const{x,w,h}=ctxOf('cGG'),m=1.4,cx=w/2,cy=h/2,s=(Math.min(w,h)/2-12)/m;x.strokeStyle=C('line');x.fillStyle=C('mute');x.font='10px monospace';
+   for(const r of[.5,1]){x.beginPath();x.arc(cx,cy,r*s,0,7);x.stroke();x.fillText(r+'g',cx+r*s+3,cy-3)}
+   x.beginPath();x.moveTo(cx-m*s,cy);x.lineTo(cx+m*s,cy);x.moveTo(cx,cy-m*s);x.lineTo(cx,cy+m*s);x.stroke();
+   x.textAlign='center';x.fillText('accel',cx,12);x.fillText('brake',cx,h-4);
+   for(const p of ch){x.fillStyle=p.brk>.05?'rgba(255,77,77,.7)':p.thr>.05?'rgba(43,213,118,.7)':'rgba(138,150,163,.7)';x.beginPath();x.arc(cx+p.ay/Core.G*s,cy-p.al/Core.G*s,2.5,0,7);x.fill()}}
+}
+function notes(lap,ref,ch,st,zs,sc,rsc,cal,same){
+  const n=[];
+  if(!same){const d=sc.map((t,i)=>t-rsc[i]),w=d.indexOf(Math.max(...d));
+    if(d[w]>.05)n.push(`Biggest loss to lap ${ref.n} is sector ${w+1} (${sgn(d[w])} s).`);else n.push(`Within 0.05 s of lap ${ref.n} in every sector.`)}
+  if(st.coast>12)n.push(`Coasting for ${Math.round(st.coast)}% of the lap — look for places to stay on throttle longer or brake later instead of lifting early.`);
+  if(st.full<35)n.push(`Only ${Math.round(st.full)}% of the lap at full throttle; work on earlier, more committed corner exits.`);
+  const soft=zs.filter(z=>z.peak<.6*cal.bmax/Core.G);
+  if(zs.length&&soft.length)n.push(`Braking zone${soft.length>1?'s':''} ${soft.map(z=>zs.indexOf(z)+1).join(', ')} peaked well under your hardest stop (${(cal.bmax/Core.G).toFixed(2)} g) — room to brake later and harder there.`);
+  const long=zs.filter(z=>z.t1-z.t0>4);if(long.length)n.push(`Zone${long.length>1?'s':''} ${long.map(z=>zs.indexOf(z)+1).join(', ')} lasted over 4 s; a shorter, firmer application usually gains time.`);
+  if(!n.length)n.push('Nothing stands out on this lap — consistent throttle and braking.');
+  n.push('Based on GPS-derived estimates; treat as direction, not exact pedal positions.');
+  $('notes').innerHTML=n.map((t,i)=>`<div class="${i===n.length-1?'note':''}" style="margin-bottom:6px">${i===n.length-1?'':'• '}${t}</div>`).join('');
+}
+$('lapSel').onchange=renderAna;$('refSel').onchange=renderAna;
+
+/* ---------- landscape race dash ---------- */
+const isDash=()=>window.innerWidth>window.innerHeight&&window.innerHeight<560&&$('drive').classList.contains('on');
+function layout(){document.body.classList.toggle('dash',isDash());if(!isDash())document.body.classList.remove('ctl')}
+$('dRun').onclick=e=>{e.stopPropagation();$('btnRun').onclick()};
+$('dash').onclick=()=>{const c=document.body.classList;c.toggle('ctl');clearTimeout(layout.h);if(c.contains('ctl'))layout.h=setTimeout(()=>c.remove('ctl'),5000)};
+/* ---------- tabs ---------- */
+function show(t){
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='laps')renderLaps();if(t==='ana'){if(!$('lapSel').options.length)renderLaps();renderAna()}layout();if(t==='drive')drawLiveMap();
+}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
+window.addEventListener('resize',()=>{layout();drawLiveMap();if($('ana').classList.contains('on'))renderAna()});
+for(const id of['inMass','inHp'])$(id).onchange=()=>{try{localStorage.setItem('laptrack.'+id,$(id).value)}catch(e){}};
+try{for(const id of['inMass','inHp']){const v=localStorage.getItem('laptrack.'+id);if(v)$(id).value=v}}catch(e){}
+layout();setStatus('GPS off');load();if(sessions[0])viewId=sessions[0].id;renderLaps();drawLiveMap();tick();
+if(insecure())setStatus('GPS needs an https:// address — it will not work from a downloaded file. Demo laps still work (Setup).');
+window.__lt={startDemo,show};
+})();
+</script>
+</body>
+</html>
